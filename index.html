@@ -252,9 +252,9 @@
         <div class="kpi-sub" id="kpiCorr">Consumo: --- mA</div>
       </div>
       <div class="card">
-        <div class="kpi-title">Celda Peltier</div>
-        <div class="kpi-value" id="kpiPeltier">--</div>
-        <div class="kpi-sub" id="kpiHoraActual">Última hora: --:--:--</div>
+        <div class="kpi-title">Última Lectura</div>
+        <div class="kpi-value" id="kpiHoraActual">--:--:--</div>
+        <div class="kpi-sub">Intervalo: cada 2 min</div>
       </div>
       <div class="card">
         <div class="kpi-title">Historial Registrado</div>
@@ -300,12 +300,11 @@
               <th>Estado</th>
               <th>Voltaje</th>
               <th>Consumo</th>
-              <th>Peltier</th>
               <th>Alarma</th>
             </tr>
           </thead>
           <tbody id="cuerpoTabla">
-            <tr><td colspan="10">Cargando registros desde Firebase...</td></tr>
+            <tr><td colspan="9">Cargando registros desde Firebase...</td></tr>
           </tbody>
         </table>
       </div>
@@ -382,7 +381,7 @@
       const filtrados = registros.filter(r => filtro === "TODOS" || r.tendencia === filtro);
 
       if (!filtrados.length) {
-        tbody.innerHTML = `<tr><td colspan="10">No hay registros para el filtro seleccionado.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9">No hay registros para el filtro seleccionado.</td></tr>`;
         return;
       }
 
@@ -402,7 +401,6 @@
             <td>${badgeTendencia(r.tendencia)}</td>
             <td>${Number(r.voltaje_v ?? 0).toFixed(2)} V</td>
             <td>${Number(r.corriente_ma ?? 0).toFixed(0)} mA</td>
-            <td>${r.peltier ? "ENCENDIDO" : "APAGADO"}</td>
             <td>${r.alarma ?? "NORMAL"}</td>
           </tr>
         `;
@@ -428,8 +426,7 @@
       document.getElementById("kpiTemp").innerText = `${Number(act.temp_c ?? 0).toFixed(1)} °C`;
       document.getElementById("kpiVolt").innerText = `${Number(act.voltaje_v ?? 0).toFixed(2)} V`;
       document.getElementById("kpiCorr").innerText = `Consumo: ${Number(act.corriente_ma ?? 0).toFixed(0)} mA`;
-      document.getElementById("kpiPeltier").innerText = act.peltier ? "ENCENDIDO" : "APAGADO";
-      document.getElementById("kpiHoraActual").innerText = `Última hora: ${act.hora || act.tiempo_transcurrido || "--:--:--"}`;
+      document.getElementById("kpiHoraActual").innerText = act.hora || act.tiempo_transcurrido || "--:--:--";
 
       const alarmaTxt = act.alarma || "NORMAL";
       const esNormal = alarmaTxt === "NORMAL";
@@ -465,7 +462,7 @@
 
     window.descargarCSV = function () {
       const ordenAsc = [...registros].reverse();
-      const filas = ["id,hora,tiempo_transcurrido,temp_c,delta_c,tendencia,voltaje_v,corriente_ma,peltier,alarma"];
+      const filas = ["id,hora,tiempo_transcurrido,temp_c,delta_c,tendencia,voltaje_v,corriente_ma,alarma"];
       ordenAsc.forEach(r => {
         filas.push([
           r.id ?? "",
@@ -476,7 +473,6 @@
           r.tendencia ?? "",
           Number(r.voltaje_v ?? 0).toFixed(2),
           Number(r.corriente_ma ?? 0).toFixed(1),
-          r.peltier ? "ON" : "OFF",
           `"${String(r.alarma ?? "NORMAL").replace(/"/g, '""')}"`
         ].join(","));
       });

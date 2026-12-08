@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Cold · Telemetría y Base de Datos</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #0284c7;
+      --primary-dark: #0369a1;
+      --ok-bg: #dcfce7;
+      --ok-fg: #166534;
+      --bajo-bg: #e0f2fe;
+      --bajo-fg: #0369a1;
+      --subio-bg: #fef3c7;
+      --subio-fg: #92400e;
+      --err-bg: #fee2e2;
+      --err-fg: #991b1b;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px 14px 40px;
+    }
+
+    .app {
+      max-width: 1040px;
+      margin: 0 auto;
+    }
+
+    .topbar {
+      background: linear-gradient(135deg, #0f172a 0%, #0369a1 100%);
+      color: #fff;
+      border-radius: 18px;
+      padding: 22px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      box-shadow: 0 10px 25px rgba(2, 132, 199, 0.16);
+      margin-bottom: 18px;
+    }
+
+    .topbar h1 {
+      margin: 0;
+      font-size: 22px;
+      letter-spacing: -0.3px;
+    }
+
+    .topbar p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: #bae6fd;
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.14);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 0 4px rgba(74, 222, 128, 0.25);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+
+    .kpi-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--muted);
+    }
+
+    .kpi-value {
+      font-size: 28px;
+      font-weight: 800;
+      margin-top: 8px;
+      color: var(--text);
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .badge-ok { background: var(--ok-bg); color: var(--ok-fg); }
+    .badge-bajo { background: var(--bajo-bg); color: var(--bajo-fg); }
+    .badge-subio { background: var(--subio-bg); color: var(--subio-fg); }
+    .badge-err { background: var(--err-bg); color: var(--err-fg); }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    select, button {
+      font-family: inherit;
+      font-size: 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      padding: 9px 13px;
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    button.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    button.primary:hover {
+      background: var(--primary-dark);
+    }
+
+    button.secondary:hover, select:hover {
+      background: var(--surface-2);
+    }
+
+    .chart-wrap {
+      position: relative;
+      height: 240px;
+      width: 100%;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      background: var(--surface);
+    }
+
+    th {
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      text-align: left;
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .delta-bajo { color: var(--bajo-fg); font-weight: 700; }
+    .delta-subio { color: var(--subio-fg); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div>
+        <h1>SMART COLD · Panel de Control</h1>
+        <p>Monitoreo térmico en tiempo real e historial cada 2 minutos · Firebase Realtime DB</p>
+      </div>
+      <div class="live-pill">
+        <span class="dot"></span>
+        <span id="estadoConexion">Conectando a Firebase...</span>
+      </div>
+    </header>
+
+    <section class="kpi-grid">
+      <div class="card">
+        <div class="kpi-title">Temperatura Actual</div>
+        <div class="kpi-value" id="kpiTemp">--.- °C</div>
+        <div class="kpi-sub" id="kpiAlarma"><span class="badge badge-ok">NORMAL</span></div>
+      </div>
+      <div class="card">
+        <div class="kpi-title">Batería y Consumo</div>
+        <div class="kpi-value" id="kpiVolt">--.-- V</div>
+        <div class="kpi-sub" id="kpiCorr">Consumo: --- mA</div>
+      </div>
+      <div class="card">
+        <div class="kpi-title">Celda Peltier</div>
+        <div class="kpi-value" id="kpiPeltier">--</div>
+        <div class="kpi-sub" id="kpiHoraActual">Última hora: --:--:--</div>
+      </div>
+      <div class="card">
+        <div class="kpi-title">Historial Registrado</div>
+        <div class="kpi-value" id="kpiTotal">0</div>
+        <div class="kpi-sub" id="kpiResumenTemp">Bajadas: 0 · Mín: --.- °C</div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-bottom: 18px;">
+      <div class="section-head">
+        <h2 class="section-title">Comportamiento Térmico (Intervalos de 2 min)</h2>
+        <span class="kpi-sub" id="rangoMeta">Meta de operación: 2.0 °C – 8.0 °C</span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="graficaTemp"></canvas>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <h2 class="section-title">Base de Datos Histórica</h2>
+        <div class="toolbar">
+          <select id="filtroTendencia" onchange="renderTabla()">
+            <option value="TODOS">Todos los registros</option>
+            <option value="BAJO">Solo cuando bajó</option>
+            <option value="SUBIO">Solo cuando subió</option>
+            <option value="IGUAL">Estables</option>
+          </select>
+          <button class="primary" onclick="descargarCSV()">Descargar CSV</button>
+          <button class="secondary" onclick="descargarJSON()">Descargar JSON</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Hora</th>
+              <th>Transcurrido</th>
+              <th>Temp (°C)</th>
+              <th>Cambio (ΔT)</th>
+              <th>Estado</th>
+              <th>Voltaje</th>
+              <th>Consumo</th>
+              <th>Peltier</th>
+              <th>Alarma</th>
+            </tr>
+          </thead>
+          <tbody id="cuerpoTabla">
+            <tr><td colspan="10">Cargando registros desde Firebase...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDOv3ZRGR5PRoZuV9EB_xhg69IT_57_oCU",
+      authDomain: "smart-cold-6f9e0.firebaseapp.com",
+      databaseURL: "https://smart-cold-6f9e0-default-rtdb.firebaseio.com",
+      projectId: "smart-cold-6f9e0",
+      storageBucket: "smart-cold-6f9e0.firebasestorage.app",
+      messagingSenderId: "603635400085",
+      appId: "1:603635400085:web:75302597f63c91b6250a9c",
+      measurementId: "G-6MJ0KB9BD7"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    let registros = [];
+    let chart = null;
+
+    function initChart() {
+      const ctx = document.getElementById("graficaTemp").getContext("2d");
+      chart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: [],
+          datasets: [{
+            label: "Temperatura (°C)",
+            data: [],
+            borderColor: "#0284c7",
+            backgroundColor: "rgba(2, 132, 199, 0.12)",
+            borderWidth: 2.5,
+            tension: 0.25,
+            fill: true,
+            pointRadius: 3
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { grid: { color: "#e2e8f0" } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    function actualizarGrafica(listaAsc) {
+      if (!chart) initChart();
+      chart.data.labels = listaAsc.map(r => r.hora || r.tiempo_transcurrido || `#${r.id}`);
+      chart.data.datasets[0].data = listaAsc.map(r => Number(r.temp_c ?? 0));
+      chart.update();
+    }
+
+    function badgeTendencia(tend) {
+      if (tend === "BAJO") return `<span class="badge badge-bajo">Bajó</span>`;
+      if (tend === "SUBIO") return `<span class="badge badge-subio">Subió</span>`;
+      if (tend === "INICIO") return `<span class="badge badge-ok">Base</span>`;
+      return `<span class="badge badge-ok">Estable</span>`;
+    }
+
+    window.renderTabla = function () {
+      const filtro = document.getElementById("filtroTendencia").value;
+      const tbody = document.getElementById("cuerpoTabla");
+      const filtrados = registros.filter(r => filtro === "TODOS" || r.tendencia === filtro);
+
+      if (!filtrados.length) {
+        tbody.innerHTML = `<tr><td colspan="10">No hay registros para el filtro seleccionado.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtrados.map(r => {
+        const delta = Number(r.delta_c ?? 0);
+        const signo = delta > 0 ? "+" : "";
+        const deltaTxt = r.tendencia === "INICIO" ? "Base" : `${signo}${delta.toFixed(1)} °C`;
+        const deltaClass = r.tendencia === "BAJO" ? "delta-bajo" : (r.tendencia === "SUBIO" ? "delta-subio" : "");
+
+        return `
+          <tr>
+            <td><b>#${r.id ?? ""}</b></td>
+            <td>${r.hora ?? ""}</td>
+            <td>${r.tiempo_transcurrido ?? ""}</td>
+            <td><b>${Number(r.temp_c ?? 0).toFixed(1)} °C</b></td>
+            <td class="${deltaClass}">${deltaTxt}</td>
+            <td>${badgeTendencia(r.tendencia)}</td>
+            <td>${Number(r.voltaje_v ?? 0).toFixed(2)} V</td>
+            <td>${Number(r.corriente_ma ?? 0).toFixed(0)} mA</td>
+            <td>${r.peltier ? "ENCENDIDO" : "APAGADO"}</td>
+            <td>${r.alarma ?? "NORMAL"}</td>
+          </tr>
+        `;
+      }).join("");
+    };
+
+    function actualizarKPIs() {
+      document.getElementById("kpiTotal").innerText = registros.length;
+      const bajadas = registros.filter(r => r.tendencia === "BAJO").length;
+      if (registros.length > 0) {
+        const minTemp = Math.min(...registros.map(r => Number(r.temp_c ?? 0)));
+        document.getElementById("kpiResumenTemp").innerText = `Bajadas: ${bajadas} · Mín: ${minTemp.toFixed(1)} °C`;
+      } else {
+        document.getElementById("kpiResumenTemp").innerText = `Bajadas: 0 · Mín: --.- °C`;
+      }
+    }
+
+    onValue(ref(db, "smartcold/actual"), (snap) => {
+      const act = snap.val();
+      document.getElementById("estadoConexion").innerText = "En línea · Firebase";
+      if (!act) return;
+
+      document.getElementById("kpiTemp").innerText = `${Number(act.temp_c ?? 0).toFixed(1)} °C`;
+      document.getElementById("kpiVolt").innerText = `${Number(act.voltaje_v ?? 0).toFixed(2)} V`;
+      document.getElementById("kpiCorr").innerText = `Consumo: ${Number(act.corriente_ma ?? 0).toFixed(0)} mA`;
+      document.getElementById("kpiPeltier").innerText = act.peltier ? "ENCENDIDO" : "APAGADO";
+      document.getElementById("kpiHoraActual").innerText = `Última hora: ${act.hora || act.tiempo_transcurrido || "--:--:--"}`;
+
+      const alarmaTxt = act.alarma || "NORMAL";
+      const esNormal = alarmaTxt === "NORMAL";
+      document.getElementById("kpiAlarma").innerHTML = `<span class="badge ${esNormal ? "badge-ok" : "badge-err"}">${alarmaTxt}</span>`;
+    });
+
+    onValue(ref(db, "smartcold/historial"), (snap) => {
+      const val = snap.val();
+      if (!val) {
+        registros = [];
+        actualizarKPIs();
+        actualizarGrafica([]);
+        renderTabla();
+        return;
+      }
+
+      const listaAsc = Object.values(val).sort((a, b) => Number(a.id || 0) - Number(b.id || 0));
+      registros = [...listaAsc].reverse();
+      actualizarKPIs();
+      actualizarGrafica(listaAsc);
+      renderTabla();
+    });
+
+    function descargarArchivo(contenido, nombre, tipoMime) {
+      const blob = new Blob([contenido], { type: tipoMime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = nombre;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    window.descargarCSV = function () {
+      const ordenAsc = [...registros].reverse();
+      const filas = ["id,hora,tiempo_transcurrido,temp_c,delta_c,tendencia,voltaje_v,corriente_ma,peltier,alarma"];
+      ordenAsc.forEach(r => {
+        filas.push([
+          r.id ?? "",
+          `"${String(r.hora ?? "").replace(/"/g, '""')}"`,
+          `"${String(r.tiempo_transcurrido ?? "").replace(/"/g, '""')}"`,
+          Number(r.temp_c ?? 0).toFixed(2),
+          Number(r.delta_c ?? 0).toFixed(2),
+          r.tendencia ?? "",
+          Number(r.voltaje_v ?? 0).toFixed(2),
+          Number(r.corriente_ma ?? 0).toFixed(1),
+          r.peltier ? "ON" : "OFF",
+          `"${String(r.alarma ?? "NORMAL").replace(/"/g, '""')}"`
+        ].join(","));
+      });
+      descargarArchivo(filas.join("\n"), "smartcold_historial.csv", "text/csv;charset=utf-8;");
+    };
+
+    window.descargarJSON = function () {
+      const ordenAsc = [...registros].reverse();
+      descargarArchivo(JSON.stringify(ordenAsc, null, 2), "smartcold_historial.json", "application/json;charset=utf-8;");
+    };
+  </script>
+</body>
+</html>

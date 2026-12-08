@@ -87,7 +87,7 @@
 
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
       gap: 14px;
       margin-bottom: 18px;
     }
@@ -244,15 +244,17 @@
       <div class="card">
         <div class="kpi-title">Temperatura Actual</div>
         <div class="kpi-value" id="kpiTemp">--.- °C</div>
-        <div class="kpi-sub">
-          <span id="kpiAlarma"><span class="badge badge-ok">NORMAL</span></span>
-          <span id="kpiHoraActual" style="margin-left: 6px;">· --:--:--</span>
-        </div>
+        <div class="kpi-sub" id="kpiAlarma"><span class="badge badge-ok">NORMAL</span></div>
       </div>
       <div class="card">
         <div class="kpi-title">Batería y Consumo</div>
         <div class="kpi-value" id="kpiVolt">--.-- V</div>
         <div class="kpi-sub" id="kpiCorr">Consumo: --- mA</div>
+      </div>
+      <div class="card">
+        <div class="kpi-title">Celda Peltier</div>
+        <div class="kpi-value" id="kpiPeltier">--</div>
+        <div class="kpi-sub" id="kpiHoraActual">Última hora: --:--:--</div>
       </div>
       <div class="card">
         <div class="kpi-title">Historial Registrado</div>
@@ -298,11 +300,12 @@
               <th>Estado</th>
               <th>Voltaje</th>
               <th>Consumo</th>
+              <th>Peltier</th>
               <th>Alarma</th>
             </tr>
           </thead>
           <tbody id="cuerpoTabla">
-            <tr><td colspan="9">Cargando registros desde Firebase...</td></tr>
+            <tr><td colspan="10">Cargando registros desde Firebase...</td></tr>
           </tbody>
         </table>
       </div>
@@ -310,13 +313,13 @@
   </div>
 
   <script type="module">
-    import { initializeApp } from "https://gstatic.com";
-    import { getDatabase, ref, onValue } from "https://gstatic.com";
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyDOv3ZRGR5PRoZuV9EB_xhg69IT_57_oCU",
-      authDomain: "https://firebaseapp.com",
-      databaseURL: "https://firebaseio.com",
+      authDomain: "smart-cold-6f9e0.firebaseapp.com",
+      databaseURL: "https://smart-cold-6f9e0-default-rtdb.firebaseio.com",
       projectId: "smart-cold-6f9e0",
       storageBucket: "smart-cold-6f9e0.firebasestorage.app",
       messagingSenderId: "603635400085",
@@ -369,3 +372,121 @@
     function badgeTendencia(tend) {
       if (tend === "BAJO") return `<span class="badge badge-bajo">Bajó</span>`;
       if (tend === "SUBIO") return `<span class="badge badge-subio">Subió</span>`;
+      if (tend === "INICIO") return `<span class="badge badge-ok">Base</span>`;
+      return `<span class="badge badge-ok">Estable</span>`;
+    }
+
+    window.renderTabla = function () {
+      const filtro = document.getElementById("filtroTendencia").value;
+      const tbody = document.getElementById("cuerpoTabla");
+      const filtrados = registros.filter(r => filtro === "TODOS" || r.tendencia === filtro);
+
+      if (!filtrados.length) {
+        tbody.innerHTML = `<tr><td colspan="10">No hay registros para el filtro seleccionado.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtrados.map(r => {
+        const delta = Number(r.delta_c ?? 0);
+        const signo = delta > 0 ? "+" : "";
+        const deltaTxt = r.tendencia === "INICIO" ? "Base" : `${signo}${delta.toFixed(1)} °C`;
+        const deltaClass = r.tendencia === "BAJO" ? "delta-bajo" : (r.tendencia === "SUBIO" ? "delta-subio" : "");
+
+        return `
+          <tr>
+            <td><b>#${r.id ?? ""}</b></td>
+            <td>${r.hora ?? ""}</td>
+            <td>${r.tiempo_transcurrido ?? ""}</td>
+            <td><b>${Number(r.temp_c ?? 0).toFixed(1)} °C</b></td>
+            <td class="${deltaClass}">${deltaTxt}</td>
+            <td>${badgeTendencia(r.tendencia)}</td>
+            <td>${Number(r.voltaje_v ?? 0).toFixed(2)} V</td>
+            <td>${Number(r.corriente_ma ?? 0).toFixed(0)} mA</td>
+            <td>${r.peltier ? "ENCENDIDO" : "APAGADO"}</td>
+            <td>${r.alarma ?? "NORMAL"}</td>
+          </tr>
+        `;
+      }).join("");
+    };
+
+    function actualizarKPIs() {
+      document.getElementById("kpiTotal").innerText = registros.length;
+      const bajadas = registros.filter(r => r.tendencia === "BAJO").length;
+      if (registros.length > 0) {
+        const minTemp = Math.min(...registros.map(r => Number(r.temp_c ?? 0)));
+        document.getElementById("kpiResumenTemp").innerText = `Bajadas: ${bajadas} · Mín: ${minTemp.toFixed(1)} °C`;
+      } else {
+        document.getElementById("kpiResumenTemp").innerText = `Bajadas: 0 · Mín: --.- °C`;
+      }
+    }
+
+    onValue(ref(db, "smartcold/actual"), (snap) => {
+      const act = snap.val();
+      document.getElementById("estadoConexion").innerText = "En línea · Firebase";
+      if (!act) return;
+
+      document.getElementById("kpiTemp").innerText = `${Number(act.temp_c ?? 0).toFixed(1)} °C`;
+      document.getElementById("kpiVolt").innerText = `${Number(act.voltaje_v ?? 0).toFixed(2)} V`;
+      document.getElementById("kpiCorr").innerText = `Consumo: ${Number(act.corriente_ma ?? 0).toFixed(0)} mA`;
+      document.getElementById("kpiPeltier").innerText = act.peltier ? "ENCENDIDO" : "APAGADO";
+      document.getElementById("kpiHoraActual").innerText = `Última hora: ${act.hora || act.tiempo_transcurrido || "--:--:--"}`;
+
+      const alarmaTxt = act.alarma || "NORMAL";
+      const esNormal = alarmaTxt === "NORMAL";
+      document.getElementById("kpiAlarma").innerHTML = `<span class="badge ${esNormal ? "badge-ok" : "badge-err"}">${alarmaTxt}</span>`;
+    });
+
+    onValue(ref(db, "smartcold/historial"), (snap) => {
+      const val = snap.val();
+      if (!val) {
+        registros = [];
+        actualizarKPIs();
+        actualizarGrafica([]);
+        renderTabla();
+        return;
+      }
+
+      const listaAsc = Object.values(val).sort((a, b) => Number(a.id || 0) - Number(b.id || 0));
+      registros = [...listaAsc].reverse();
+      actualizarKPIs();
+      actualizarGrafica(listaAsc);
+      renderTabla();
+    });
+
+    function descargarArchivo(contenido, nombre, tipoMime) {
+      const blob = new Blob([contenido], { type: tipoMime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = nombre;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    window.descargarCSV = function () {
+      const ordenAsc = [...registros].reverse();
+      const filas = ["id,hora,tiempo_transcurrido,temp_c,delta_c,tendencia,voltaje_v,corriente_ma,peltier,alarma"];
+      ordenAsc.forEach(r => {
+        filas.push([
+          r.id ?? "",
+          `"${String(r.hora ?? "").replace(/"/g, '""')}"`,
+          `"${String(r.tiempo_transcurrido ?? "").replace(/"/g, '""')}"`,
+          Number(r.temp_c ?? 0).toFixed(2),
+          Number(r.delta_c ?? 0).toFixed(2),
+          r.tendencia ?? "",
+          Number(r.voltaje_v ?? 0).toFixed(2),
+          Number(r.corriente_ma ?? 0).toFixed(1),
+          r.peltier ? "ON" : "OFF",
+          `"${String(r.alarma ?? "NORMAL").replace(/"/g, '""')}"`
+        ].join(","));
+      });
+      descargarArchivo(filas.join("\n"), "smartcold_historial.csv", "text/csv;charset=utf-8;");
+    };
+
+    window.descargarJSON = function () {
+      const ordenAsc = [...registros].reverse();
+      descargarArchivo(JSON.stringify(ordenAsc, null, 2), "smartcold_historial.json", "application/json;charset=utf-8;");
+    };
+  </script>
+</body>
+</html>
